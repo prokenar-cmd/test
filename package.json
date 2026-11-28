@@ -1,0 +1,19 @@
+{
+  "name": "browser-rp-stage-one",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test prototype/browser.test.mjs",
+    "start": "node prototype/server.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prokenar-cmd/test.git"
+  },
+  "dependencies": {
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  },
+  "private": true
+}
