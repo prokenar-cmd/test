@@ -1,0 +1,11 @@
+node_modules/
+.env
+inputs/
+data/
+gta5data/
+*.rpf
+*.wasm
+playwright-report/
+test-results/
+
+__pycache__/

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Диагностика браузера</title>
+<style>
+  body { max-width: 48rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.55 system-ui; color: #172936; background: #f3f7fa; }
+  button { padding: .6rem 1rem; font: inherit; background: #164b71; color: white; border: 0; border-radius: .35rem; cursor: pointer; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; background: white; border: 1px solid #c4d5df; border-radius: .35rem; }
+</style>
+</head>
+<body>
+<h1>Диагностика браузера</h1>
+<p>Проверка WebGPU, адаптера и памяти WebAssembly. Браузер сообщает приблизительную категорию системной RAM. Объём VRAM через WebGPU недоступен.</p>
+<button type="button" id="run">Запустить проверку</button>
+<pre id="result" aria-live="polite">Нажмите кнопку, чтобы получить отчёт.</pre>
+<script type="module">
+  const button = document.querySelector('#run');
+  const output = document.querySelector('#result');
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    output.textContent = 'Проверка…';
+    const report = {
+      browser: navigator.userAgent,
+      secureContext: isSecureContext,
+      crossOriginIsolated,
+      approximateSystemRAMGiB: navigator.deviceMemory ?? null,
+      logicalCores: navigator.hardwareConcurrency ?? null,
+      sharedMemory64Worker: null,
+      webGPU: 'gpu' in navigator,
+      adapter: null,
+      gpuCommandCompleted: false,
+    };
+    let worker;
+    let url;
+    try {
+      const memory = new WebAssembly.Memory({ initial: 1n, maximum: 2n, shared: true, address: 'i64' });
+      url = URL.createObjectURL(new Blob(['onmessage = ({data}) => postMessage(data.byteLength)']));
+      worker = new Worker(url);
+      const bytes = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Worker timeout')), 3000);
+        worker.onmessage = (event) => { clearTimeout(timer); resolve(event.data); };
+        worker.onerror = () => { clearTimeout(timer); reject(new Error('Worker error')); };
+        worker.postMessage(memory.buffer);
+      });
+      report.sharedMemory64Worker = bytes === 65536;
+    } catch (error) {
+      report.sharedMemory64Worker = false;
+      report.workerError = String(error);
+    } finally {
+      worker?.terminate();
+      if (url) URL.revokeObjectURL(url);
+    }
+    let device;
+    try {
+      const adapter = await navigator.gpu?.requestAdapter();
+      if (adapter) {
+        const info = adapter.info;
+        report.adapter = {
+          vendor: info?.vendor || null,
+          architecture: info?.architecture || null,
+          device: info?.device || null,
+          description: info?.description || null,
+          isFallbackAdapter: info?.isFallbackAdapter ?? null,
+          maxBufferSize: adapter.limits.maxBufferSize,
+          maxTextureDimension2D: adapter.limits.maxTextureDimension2D,
+        };
+        device = await adapter.requestDevice();
+        device.pushErrorScope("validation");
+        const encoder = device.createCommandEncoder();
+        const buffer = device.createBuffer({ size: 4, usage: GPUBufferUsage.COPY_DST });
+        encoder.clearBuffer(buffer);
+        device.queue.submit([encoder.finish()]);
+        await device.queue.onSubmittedWorkDone();
+        const validation = await device.popErrorScope();
+        if (validation) throw validation;
+        report.gpuCommandCompleted = true;
+      }
+    } catch (error) {
+      report.gpuError = String(error);
+    } finally {
+      device?.destroy();
+      output.textContent = JSON.stringify(report, null, 2);
+      button.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

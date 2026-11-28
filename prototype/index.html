@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сетевой прототип</title>
+  <style>
+    body { margin: 2rem auto; padding: 0 1rem; max-width: 480px; background: #1c2522; color: #f3f4ee; font: 16px system-ui; }
+    h1 { font-size: 1.5rem; }
+    canvas { width: 100%; height: auto; background: #35453a; border: 1px solid #78897b; }
+  </style>
+</head>
+<body>
+  <h1>Сетевой прототип</h1>
+  <p id="status" role="status">Подключение…</p>
+  <canvas width="480" height="480" aria-label="Позиции игроков и транспорта"></canvas>
+  <p>Стрелки — движение. E — сесть в транспорт или выйти.</p>
+  <script type="module">
+    const status = document.querySelector('#status');
+    const context = document.querySelector('canvas').getContext('2d');
+    const socket = new WebSocket(new URL('/ws', location.href.replace(/^http/, 'ws')));
+    const keys = new Set();
+    const arrows = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+    let id;
+    function send(message) {
+      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+    }
+    function input() {
+      send({ type: 'input',
+        dx: Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft')),
+        dy: Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp')),
+      });
+    }
+    window.addEventListener('keydown', (event) => {
+      if (arrows.includes(event.code)) {
+        event.preventDefault();
+        keys.add(event.code);
+        input();
+      }
+      if (event.code === 'KeyE' && !event.repeat) send({ type: 'interact' });
+    });
+    window.addEventListener('keyup', (event) => {
+      if (keys.delete(event.code)) input();
+    });
+    window.addEventListener('blur', () => { keys.clear(); input(); });
+    const repeat = setInterval(() => { if (keys.size) input(); }, 100);
+    socket.addEventListener('close', () => {
+      clearInterval(repeat);
+      status.textContent = 'Соединение закрыто. Обновите страницу для входа.';
+    });
+    socket.addEventListener('message', ({ data }) => {
+      const state = JSON.parse(data);
+      if (state.type === 'welcome') { id = state.id; return; }
+      status.textContent = `Игрок ${id} · На площадке: ${state.players.length}${state.vehicle.driver === id ? ' · За рулём' : ''}`;
+      context.clearRect(0, 0, 480, 480);
+      context.fillStyle = '#f2c778';
+      context.fillRect(state.vehicle.x - 12, state.vehicle.y - 7, 24, 14);
+      for (const player of state.players) {
+        if (player.id !== state.vehicle.driver) {
+          context.beginPath();
+          context.arc(player.x, player.y, 7, 0, 2 * Math.PI);
+          context.fillStyle = player.id === id ? '#b7efd4' : '#ecf0ee';
+          context.fill();
+        }
+        context.fillStyle = '#ffffff';
+        context.fillText(String(player.id), player.x + 10, player.y - 9);
+      }
+    });
+  </script>
+</body>
+</html>
