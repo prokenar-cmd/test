@@ -12,6 +12,7 @@ npm start
 | Документ | Содержание |
 |---|---|
 | [AUDIT](AUDIT.md) | Движок и границы исходного кода |
+| [RELEASE](RELEASE.md) | Готовый Rust runtime, совместимость, данные и развёртывание |
 | [ARCHITECTURE](ARCHITECTURE.md) | Клиент, транспорт и будущий RP-сервер |
 | [BUILD](BUILD.md) | Сборка и запуск |
 | [MULTIPLAYER](MULTIPLAYER.md) | Сервер Java, протокол и интеграция |

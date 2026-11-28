@@ -27,3 +27,7 @@ npm test
 ## Сервер Launcher
 
 В отдельном checkout нужен JDK 17+ с `javac` и Python. Upstream собирает JAR через `python3 tools/build_multiplayer_server.py` без Maven. Затем `server/Start-Server.sh --host 127.0.0.1 --port 8787 --world-data none`. Этот режим позволяет проверить HTTP и WebSocket до входа, сервер отклоняет вход без геометрии персонажей. В Codex проверена компиляция через Eclipse ECJ и запуск классов под OpenJDK 21.
+
+## Готовый браузерный комплект
+
+Релиз от 5 ноября позволяет сократить путь до запуска при наличии разрешённого комплекта и совместимых данных. Состав, версия manifest и проверка описаны в [RELEASE.md](RELEASE.md).
