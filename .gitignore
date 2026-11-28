@@ -7,3 +7,5 @@ gta5data/
 *.wasm
 playwright-report/
 test-results/
+
+__pycache__/
