@@ -9,14 +9,19 @@ VERSION = "1791169379-5814"
 SAFE_JS_INTEGER = 2**53 - 1
 
 
-def check(root):
+def read_manifest(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("files"), list) or not data["files"]:
+        raise ValueError("expected an object with a nonempty files array")
+    return data
+
+
+def check(root, reference=None):
     root = root.resolve(strict=True)
     manifest = (root / "manifest.json").resolve(strict=True)
     if not manifest.is_relative_to(root) or not manifest.is_file():
         raise ValueError("manifest.json must be a regular file inside data/")
-    data = json.loads(manifest.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not isinstance(data.get("files"), list) or not data["files"]:
-        raise ValueError("expected an object with a nonempty files array")
+    data = read_manifest(manifest)
 
     issues = []
     if data.get("version") != VERSION:
@@ -25,6 +30,20 @@ def check(root):
         directory = root / name
         if not directory.resolve().is_relative_to(root) or not directory.is_dir():
             issues.append(f"{name}/ is missing or outside data/")
+
+    if reference is not None:
+        expected = read_manifest(reference)
+        if expected.get("version") != VERSION or expected.get("mount") != "/game/":
+            raise ValueError("reference must have the expected version and mount")
+        if any(not isinstance(row, list) or len(row) < 2 for row in expected["files"]):
+            raise ValueError("reference entries must contain path and size")
+        if data.get("mount") != expected["mount"]:
+            issues.append("manifest mount differs from reference")
+        if len(data["files"]) != len(expected["files"]):
+            issues.append("manifest entry count differs from reference")
+        for index, (entry, baseline) in enumerate(zip(data["files"], expected["files"])):
+            if not isinstance(entry, list) or entry[:2] != baseline[:2]:
+                issues.append(f"files[{index}]: path or size differs from reference at this ID")
 
     paths = set()
     archives = 0
@@ -60,6 +79,7 @@ def check(root):
     return {
         "structural_checks_passed": not issues,
         "runtime_compatibility_verified": False,
+        "reference_comparison_performed": reference is not None,
         "files": len(data["files"]),
         "declared_bytes": total,
         "rpf_entries": archives,
@@ -71,9 +91,10 @@ def check(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
+    parser.add_argument("--reference", type=Path, help="compare mount and ordered path/size pairs")
     args = parser.parse_args()
     try:
-        report = check(args.data)
+        report = check(args.data, args.reference)
     except (OSError, ValueError, RuntimeError) as error:
         print(f"Cannot inspect data directory: {error}", file=sys.stderr)
         return 2
